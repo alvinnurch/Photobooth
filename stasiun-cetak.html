@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stasiun Cetak Foto Booth</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;500;700&display=swap">
+<style>
+/* Satu layar operator: status besar di atas, pengaturan dan riwayat di bawah */
+:root{
+  --ink:#14112b; --panel:#1d1940; --paper:#f7f4ee; --muted:#a7a3c2; --line:rgba(247,244,238,.16);
+  --gold:#e8b04a; --gold-ink:#2a1d00; --ok:#4cc38a; --warn:#f0a43a; --bad:#ef5b5b;
+  --display:"Bricolage Grotesque","Segoe UI",Roboto,sans-serif;
+  --body:"Figtree","Segoe UI",Roboto,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ink);color:var(--paper);font-family:var(--body)}
+main{max-width:980px;margin:0 auto;padding:28px max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:22px}
+h1{font-family:var(--display);font-weight:800;font-size:clamp(26px,4vw,40px);margin:0}
+h2{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);margin:0}
+p{margin:0;line-height:1.5}
+.muted{color:var(--muted)}
+.state{display:flex;align-items:center;gap:18px;padding:22px;border-radius:18px;background:var(--panel);border:1px solid var(--line)}
+.big-dot{width:22px;height:22px;border-radius:50%;background:var(--muted);flex:none}
+.big-dot.ok{background:var(--ok);box-shadow:0 0 0 6px rgba(76,195,138,.18)}
+.big-dot.warn{background:var(--warn);box-shadow:0 0 0 6px rgba(240,164,58,.18)}
+.big-dot.bad{background:var(--bad);box-shadow:0 0 0 6px rgba(239,91,91,.18)}
+.state b{font-family:var(--display);font-size:clamp(22px,3vw,30px);display:block}
+.state .muted{font-size:15px}
+.stats{margin-left:auto;text-align:right;font-variant-numeric:tabular-nums;min-width:0}
+.stats b{font-size:32px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px}
+@media (max-width:760px){.grid{grid-template-columns:1fr}.stats{display:none}}
+.card{display:flex;flex-direction:column;gap:14px;padding:20px;border-radius:16px;background:var(--panel);border:1px solid var(--line);min-width:0}
+label{font-weight:700;font-size:15px}
+.f{display:flex;flex-direction:column;gap:6px}
+input{font:16px var(--body);padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--ink);color:var(--paper);width:100%}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.btn{font:700 16px var(--body);padding:12px 18px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--paper);cursor:pointer}
+.btn.primary{background:var(--gold);color:var(--gold-ink);border-color:var(--gold)}
+.btn:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;line-height:1.5}
+code{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:var(--ink);border:1px solid var(--line);padding:2px 6px;border-radius:6px;word-break:break-all}
+.log{display:flex;flex-direction:column;gap:10px;max-height:420px;overflow:auto}
+.log-item{display:flex;gap:12px;align-items:center;font-size:14px;font-variant-numeric:tabular-nums}
+.log-item img{width:44px;height:66px;object-fit:contain;background:#fff;border-radius:4px;flex:none}
+.log-item .err{color:var(--bad)}
+#printArea{display:none}
+@media print{
+  html,body{background:#fff!important}
+  main{display:none!important}
+  #printArea{display:block}
+  #printArea img{display:block;object-fit:contain;break-after:page;page-break-after:always;image-rendering:pixelated}
+  #printArea img:last-child{break-after:auto;page-break-after:auto}
+}
+</style>
+</head>
+<body>
+<style id="pageStyle">@page{size:4in 6in;margin:0}</style>
+<main>
+  <h1>Stasiun Cetak</h1>
+
+  <section class="state" aria-live="polite">
+    <span class="big-dot" id="dot"></span>
+    <div>
+      <b id="stateTitle">Belum diatur</b>
+      <p class="muted" id="stateText">Isi kode stasiun, lalu simpan.</p>
+    </div>
+    <div class="stats"><b id="countToday">0</b><p class="muted">lembar hari ini</p></div>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Sambungan</h2>
+      <form id="cfg" class="card" style="padding:0;border:0;background:none">
+        <div class="f"><label for="url">Server Apps Script (terkunci)</label><input id="url" type="url" readonly aria-readonly="true" style="opacity:.75"></div>
+        <div class="f"><label for="key">Kode stasiun cetak</label><input id="key" type="text" autocomplete="off"></div>
+        <div class="row">
+          <button class="btn primary" type="submit">Simpan &amp; mulai</button>
+          <button class="btn" type="button" id="testBtn">Tes cetak 4×6</button>
+        </div>
+      </form>
+      <p class="muted" style="font-size:14px">Tes cetak harus langsung keluar dari printer tanpa jendela dialog. Jika dialog muncul, Chrome belum dibuka dengan mode cetak kios (lihat langkah di kanan).</p>
+    </section>
+
+    <section class="card">
+      <h2>Agar mencetak tanpa dialog</h2>
+      <ol>
+        <li>Jadikan <b>HP Smart Tank 583</b> printer <b>default</b> di laptop, lalu di <i>Printing preferences</i> atur kertas <b>4×6 in (10×15 cm)</b>, jenis kertas foto, dan tanpa tepi (borderless) jika tersedia.</li>
+        <li>Tutup semua jendela Chrome, lalu buka Chrome dengan mode cetak kios:
+          <p style="margin-top:6px">Windows (Win+R): <code>chrome --kiosk-printing</code></p>
+          <p style="margin-top:6px">Mac (Terminal): <code>open -a "Google Chrome" --args --kiosk-printing</code></p></li>
+        <li>Buka halaman ini di jendela Chrome tersebut, lalu tekan <b>Tes cetak 4×6</b>.</li>
+        <li>Biarkan halaman ini terbuka selama acara. Laptop jangan tidur (colokkan ke listrik).</li>
+      </ol>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Riwayat cetak</h2>
+    <div class="log" id="log"><p class="muted">Belum ada cetakan.</p></div>
+  </section>
+</main>
+<div id="printArea"></div>
+
+<script>
+(() => {
+"use strict";
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+};
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbztU9Hev1yfP6vgjRV2J6XHQzazW17U6P33ncn73QfSYpgQBSO9OREHnIu3QvjGZdzvjQ/exec";
+let cfg = store.get("station-cfg", {url:"", key:""});
+cfg.url = SCRIPT_URL;
+const today = new Date().toISOString().slice(0, 10);
+let counter = store.get("station-count", {day:today, n:0});
+if (counter.day !== today) counter = {day:today, n:0};
+let printed = store.get("station-printed", []);   // ID pekerjaan yang sudah dicetak (cegah cetak ganda)
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function setState(cls, title, text){
+  $("dot").className = "big-dot " + cls; $("stateTitle").textContent = title; $("stateText").textContent = text;
+}
+function addLog(job, ok, msg){
+  const box = $("log"); if (box.querySelector("p")) box.innerHTML = "";
+  const el = document.createElement("div"); el.className = "log-item";
+  const img = new Image(); img.alt = ""; if (job.data) img.src = job.data;
+  const t = document.createElement("div");
+  const time = new Date().toLocaleTimeString("id-ID", {hour:"2-digit", minute:"2-digit", second:"2-digit"});
+  t.innerHTML = "<b></b><br><span></span>";
+  t.querySelector("b").textContent = time + " · " + job.copies + " lembar " + job.w + "×" + job.h + " in";
+  const sp = t.querySelector("span"); sp.textContent = msg; if (!ok) sp.className = "err";
+  el.append(img, t); box.prepend(el);
+  while (box.children.length > 40) box.lastChild.remove();
+}
+
+async function call(method, params, body, timeout = 30000){
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), timeout);
+  try{
+    const url = method === "GET" ? cfg.url + "?" + new URLSearchParams(params) : cfg.url;
+    const res = await fetch(url, method === "GET" ? {signal:ctl.signal} : {method:"POST", body:JSON.stringify(body), signal:ctl.signal});
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error || "gagal");
+    return j;
+  } catch(e){
+    throw new Error(e.name === "AbortError" ? "server lambat menjawab" : e.message === "Failed to fetch" ? "tidak tersambung ke internet" : e.message);
+  } finally { clearTimeout(tm); }
+}
+
+function printImages(dataUrl, w, h, copies){
+  return new Promise(resolve => {
+    $("pageStyle").textContent = "@page{size:" + w + "in " + h + "in;margin:0}";
+    const area = $("printArea"); area.innerHTML = "";
+    let loaded = 0;
+    for (let i = 0; i < copies; i++){
+      const img = new Image(); img.alt = "";
+      img.style.width = w + "in"; img.style.height = h + "in";
+      img.onload = img.onerror = () => {
+        if (++loaded < copies) return;
+        setTimeout(() => { window.print(); area.innerHTML = ""; resolve(); }, 150);
+      };
+      img.src = dataUrl; area.append(img);
+    }
+  });
+}
+
+let running = false, lastOk = 0;
+async function tick(){
+  if (running || !cfg.url || !cfg.key) return;
+  running = true;
+  try{
+    const r = await call("GET", {jobs:1, key:cfg.key});
+    lastOk = Date.now();
+    if (!r.jobs.length){ setState("ok", "Siap", "Menunggu foto dari booth. Dicek setiap 3 detik."); return; }
+    for (const job of r.jobs){
+      if (!printed.includes(job.id)){
+        if (!job.data){ addLog(job, false, "Berkas cetak tidak ditemukan, dilewati."); }
+        else{
+          setState("warn", "Mencetak…", job.copies + " lembar " + job.w + "×" + job.h + " inci");
+          await printImages(job.data, job.w, job.h, job.copies);
+          printed.push(job.id); printed = printed.slice(-200); store.set("station-printed", printed);
+          counter.n += job.copies; store.set("station-count", counter); $("countToday").textContent = counter.n;
+          addLog(job, true, "Dikirim ke printer.");
+        }
+      }
+      await call("POST", null, {action:"done", key:cfg.key, id:job.id}).catch(() => {});
+      await sleep(800);
+    }
+  } catch(e){
+    const stale = lastOk ? Math.round((Date.now() - lastOk) / 1000) + " dtk sejak tersambung" : "belum pernah tersambung";
+    if (/Kode stasiun|belum diaktifkan/.test(e.message)) setState("bad", "Kode belum cocok", e.message + " Samakan dengan KODE_STASIUN di Code.gs, lalu simpan.");
+    else setState("bad", "Tidak tersambung", e.message + " · " + stale + ". Mencoba lagi otomatis.");
+  } finally { running = false; }
+}
+
+$("cfg").addEventListener("submit", e => {
+  e.preventDefault();
+  cfg = {url:SCRIPT_URL, key:$("key").value.trim()};
+  store.set("station-cfg", cfg);
+  if (cfg.url && cfg.key){ setState("warn", "Menyambung…", "Menghubungi server."); tick(); }
+});
+
+$("testBtn").addEventListener("click", async () => {
+  const c = document.createElement("canvas"); c.width = 1200; c.height = 1800;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, 1200, 1800);
+  g.strokeStyle = "#14112b"; g.lineWidth = 10; g.strokeRect(30, 30, 1140, 1740);
+  g.fillStyle = "#14112b"; g.textAlign = "center";
+  g.font = "800 96px sans-serif"; g.fillText("TES CETAK", 600, 760);
+  g.font = "500 52px sans-serif"; g.fillText("4 × 6 inci · 10 × 15 cm", 600, 860);
+  g.fillText(new Date().toLocaleString("id-ID"), 600, 940);
+  g.font = "500 40px sans-serif"; g.fillText("Bingkai harus utuh sampai dekat tepi kertas", 600, 1060);
+  await printImages(c.toDataURL("image/jpeg", .9), 4, 6, 1);
+  addLog({w:4, h:6, copies:1, data:c.toDataURL("image/jpeg", .5)}, true, "Tes cetak dikirim.");
+});
+
+// Laptop jangan tidur selama halaman terbuka
+async function keepAwake(){ try { await navigator.wakeLock?.request("screen"); } catch(e){} }
+document.addEventListener("visibilitychange", () => { if (!document.hidden) keepAwake(); });
+
+$("url").value = SCRIPT_URL; $("key").value = cfg.key; $("countToday").textContent = counter.n;
+if (cfg.url && cfg.key) setState("warn", "Menyambung…", "Menghubungi server.");
+keepAwake();
+setInterval(tick, 3000); tick();
+})();
+</script>
+</body>
+</html>
